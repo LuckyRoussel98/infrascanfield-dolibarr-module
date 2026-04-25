@@ -178,7 +178,7 @@ L'app mobile ne stocke **aucun DOLAPIKEY admin** sur le device. Flux :
 
 - Lecture du header `X-IFS-Token`
 - Lookup en base : token actif + non expiré + non révoqué
-- Charge `User::fetch()` + `User::getrights()` pour avoir le contexte droits complet
+- Charge `User::fetch()` + `User::loadRights()` pour avoir le contexte droits complet (`getrights()` reste en fallback pour compat anciennes versions)
 - Met à jour `last_used` (rate limit configurable)
 - Si endpoint a besoin d'instancier des objets métier (Facture, Fichinter, etc.), il les charge directement avec `$user` chargé pour que les vérifications de droits s'appliquent
 
