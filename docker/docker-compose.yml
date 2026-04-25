@@ -1,0 +1,92 @@
+# InfraSScanField — Local test stack
+#
+# Spins up :
+#   - Dolibarr v22.0.4 LTS on http://localhost:8080
+#   - MariaDB 10.11 on localhost:3306 (used by Dolibarr)
+#   - phpMyAdmin on http://localhost:8081 (optional ; profile "tools")
+#
+# The local module folder (../) is bind-mounted into /var/www/html/custom/infrasscanfield/
+# so any change you save is visible immediately in the running Dolibarr.
+#
+# The dolinfras module (InfraS branding) is also bind-mounted from your local
+# clone of dolinfras-2026 if available — adjust DOLINFRAS_LOCAL_PATH in .env if needed.
+#
+# Usage :
+#   cp .env.example .env
+#   docker compose up -d                             # base stack (Dolibarr + DB)
+#   docker compose --profile tools up -d             # adds phpMyAdmin
+#   docker compose logs -f dolibarr                  # follow logs
+#   docker compose down                              # stop (data preserved)
+#   docker compose down -v                           # stop and wipe DB + documents
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: infrasscanfield-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpw_dev}
+      MARIADB_DATABASE: ${DB_NAME:-dolibarr}
+      MARIADB_USER: ${DB_USER:-dolibarr}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-dolibarrpw_dev}
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  dolibarr:
+    image: dolibarr/dolibarr:${DOLIBARR_VERSION:-22.0.4}
+    container_name: infrasscanfield-dolibarr
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DOLI_DB_TYPE: mysqli
+      DOLI_DB_HOST: db
+      DOLI_DB_HOST_PORT: 3306
+      DOLI_DB_NAME: ${DB_NAME:-dolibarr}
+      DOLI_DB_USER: ${DB_USER:-dolibarr}
+      DOLI_DB_PASSWORD: ${DB_PASSWORD:-dolibarrpw_dev}
+      DOLI_ADMIN_LOGIN: ${DOLI_ADMIN_LOGIN:-admin}
+      DOLI_ADMIN_PASSWORD: ${DOLI_ADMIN_PASSWORD:-admin}
+      DOLI_URL_ROOT: http://localhost:${DOLIBARR_PORT:-8080}
+      DOLI_INSTALL_AUTO: 1
+      # Module dev settings
+      DOLI_PROD: 0
+      PHP_INI_DATE_TIMEZONE: ${TZ:-Europe/Paris}
+    ports:
+      - "${DOLIBARR_PORT:-8080}:80"
+    volumes:
+      # Persist Dolibarr documents (uploads, generated PDFs, etc.)
+      - dolibarr_documents:/var/www/documents
+      # Bind-mount our InfraSScanField module — live development
+      - ../:/var/www/html/custom/infrasscanfield:rw
+      # Bind-mount the dolinfras module for InfraS branding (optional, comment out if not present locally)
+      - ${DOLINFRAS_LOCAL_PATH:-../../../GitHub/dolinfras-2026/htdocs/custom/dolinfras}:/var/www/html/custom/dolinfras:rw
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: infrasscanfield-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: db
+      PMA_USER: ${DB_USER:-dolibarr}
+      PMA_PASSWORD: ${DB_PASSWORD:-dolibarrpw_dev}
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "${PHPMYADMIN_PORT:-8081}:80"
+    profiles:
+      - tools
+
+volumes:
+  db_data:
+  dolibarr_documents:

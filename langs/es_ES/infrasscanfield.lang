@@ -1,0 +1,98 @@
+# Dolibarr language file - es_ES - InfraS - InfraSScanField
+CHARSET                                  = UTF-8
+
+basenameScanField                        = InfraS
+modnameScanField                         = infrasscanfield
+modcomnameScanField                      = InfraSScanField
+Module500150Name                         = InfraSScanField
+Module500150Desc                         = API REST móvil: capa de autenticación protegida, escaneado de documentos con vinculación automática a los objetos Dolibarr (facturas, presupuestos, intervenciones, proyectos, contratos), auditoría geolocalizada y sincronización offline.
+
+# Common
+NewVersionAviable                        = Última versión disponible
+PiloteVersion                            = Versión piloto
+InfraSScanFieldCautionMess               = <center><b>----- ¡leer atentamente! -----</b></center>
+InfraSScanFieldCaution                   = <b>¡ATENCIÓN!</b>
+InfraSScanFieldWarningValidCoreChgt      = <br><center>Los últimos cambios (de Dolibarr o del módulo InfraSScanField) no se han validado.<br>Para borrar este mensaje, contacte con su administrador para desactivar / reactivar el módulo.</center>
+InfraSScanFieldVersionChg                = <br><b>Está usando una nueva versión del módulo InfraSScanField</b> (%s a %s).<br>Para validar la actualización, <b>desactive y reactive el módulo.</b></center>
+InfraSScanFieldDolChg                    = <center><br><b>Ha realizado una migración de Dolibarr</b> (%s a %s) desde la última instalación del módulo InfraSScanField.<br>Para validar la migración, <b>desactive y reactive el módulo.</b></center>
+InfraSXMLextError                        = <center><br>La extensión PHP <b>%s</b> no está cargada<br>Algunas funcionalidades del módulo no estarán disponibles</center>
+InfraSScanFieldChangelogXMLError         = Error de changelog.xml
+InfraSScanFieldnoMinDolVersion           = Versión mínima desconocida
+InfraSSupportInformation                 = Información técnica
+InfraSScanField                          = InfraSScanField
+
+# Permissions
+InfraSScanFieldPermUse                   = Utilizar la aplicación móvil InfraSScanField
+InfraSScanFieldPermScan                  = Escanear y subir documentos desde la aplicación móvil
+InfraSScanFieldPermEquipPhoto            = Tomar fotos geolocalizadas de equipos (técnicos)
+InfraSScanFieldPermView                  = Consultar la auditoría de los escaneos (registros de carga)
+InfraSScanFieldPermMenu                  = Mostrar el menú de administración del módulo (usuarios no administradores)
+InfraSScanFieldPermBkpRest               = Guardar / Restaurar los parámetros del módulo
+
+# Menu
+InfraSScanFieldParamSetup                = Configuración
+InfraSScanFieldParamChangelog            = Evoluciones
+InfraSScanFieldParamLicense              = Licencia
+InfraSScanFieldParamsChangelog           = Changelog / Soporte
+InfraSScanFieldParamsSetup               = Configuración
+InfraSScanFieldParamsLicense             = Licencia
+
+# modinfras family
+modfamily                                = Módulos InfraS
+
+# Setup page
+InfraSScanFieldSetup                     = Configuración general
+InfraSScanFieldParamTitleComp            = Parámetros del módulo InfraSScanField
+InfraSScanFieldParamNoConfScanField      = Configure aquí los parámetros generales de autenticación, carga y retención de los registros
+InfraSScanFieldParamAction1              = Guardar / Restaurar todos los parámetros del módulo
+InfraSScanFieldParamAction2              = <br>(tras una restauración, refresque la página (F5) para visualizar el resultado)
+InfraSScanFieldParamBkup                 = Guardar
+InfraSScanFieldParamRestore              = Restaurar
+InfraSScanFieldParamCautionSave          = ¡Haga clic en el botón '<b>Modificar</b>' después de cada cambio!
+InfraSScanFieldTokenLifetime1            = Duración de validez del token X-IFS-Token (en días)
+InfraSScanFieldTokenLifetime2            = Pasada esta duración, el usuario deberá reconectarse en el móvil (por defecto: 30 días).
+InfraSScanFieldMaxUploadSize1            = Tamaño máximo de un archivo subido (en MB)
+InfraSScanFieldMaxUploadSize2            = Límite por archivo escaneado/fotografiado enviado desde la aplicación (por defecto: 20 MB).
+InfraSScanFieldLogRetention1             = Duración de conservación de los registros de escaneos (en días)
+InfraSScanFieldLogRetention2             = 0 = conservación ilimitada. Pasado este plazo, las entradas de llx_infrasscanfield_scan_log son purgadas por cron (Fase 4).
+InfraSScanFieldDefaultDpi1               = Calidad de digitalización por defecto (DPI)
+InfraSScanFieldDefaultDpi2               = Valor transmitido a la aplicación móvil al inicio de sesión (150 / 200 / 300).
+InfraSScanFieldPdfCompression1           = Nivel de compresión PDF por defecto
+InfraSScanFieldPdfCompression2           = Valor transmitido a la aplicación móvil (low / medium / high).
+
+# About page
+InfraSScanFieldParamPresent1             = <b>Este módulo es una creación</b>
+InfraSScanFieldParamPresent2             = <b>, una documentación está disponible en nuestro sitio web</b>
+InfraSScanFieldParamSlogan               = ¡Estructure su crecimiento!
+InfraSScanFieldParamLienModules          = Nuestros módulos
+InfraSScanFieldParamSupport              = Solicitud de soporte
+InfraSScanFieldParamLienDocs             = Nuestra documentación
+InfraSScanFieldParamLicense              = bajo licencia GPL v3 y superior.
+InfraSScanFieldParamPreferedPartner1     = Miembro del programa oficial
+InfraSScanFieldParamPreferedPartner2     = Preferred Partner — garantía de calidad y experiencia.
+InfraSScanFieldParamMoreModulesLink      = Nuestros módulos en el dolistore
+InfraSScanFieldParamObjet                = <h3>Objeto:</h3>
+InfraSScanFieldParamHistoryUpdates       = <b>Historial de actualizaciones:</b>
+InfraSScanFieldParamSkipCheck            = Descarga desactivada
+InfraSScanFieldParamNumberVersion        = N° de versión
+InfraSScanFieldParamDolinfrasVersion     = N° de versión LTS
+InfraSScanFieldParamMonthVersion         = Fecha
+InfraSScanFieldParamChangesVersion       = Modificaciones
+InfraSScanFieldParamCheckNewVersion      = Nuevo Changelog
+InfraSScanFieldParamCheckNewVersionTitle = Haga clic para descargar el changelog de la última versión disponible
+
+# License page (Phase 1 stub)
+InfraSScanFieldLicenseTitle              = Licencia InfraSScanField
+InfraSScanFieldLicenseStubMode           = <b>Modo desarrollo</b> — la verificación de licencia está desactivada en Fase 1. La validación remota se activará en Fase 4.
+InfraSScanFieldLicenseKey                = Clave de licencia
+InfraSScanFieldLicenseKeyHelp            = Introduzca aquí la clave proporcionada por InfraS al suscribirse. Vacío en Fase 1.
+InfraSScanFieldLicenseStatus             = Estado
+InfraSScanFieldLicenseStatusValid        = Válida (modo stub local)
+InfraSScanFieldLicenseMaxUsers           = Usuarios autorizados
+InfraSScanFieldLicenseUnlimited          = Ilimitado
+InfraSScanFieldLicenseCurrentUsers       = Usuarios activos (últimos 30 días)
+InfraSScanFieldLicenseExpiresAt          = Fecha de caducidad
+InfraSScanFieldLicenseNotApplicable      = No aplicable (Fase 1)
+
+# afterLogin warning
+InfraSScanFieldWarningMaxVersion         = <center><br>Su versión de Dolibarr (%s) aún no es soportada oficialmente por el módulo InfraSScanField %s.<br>La versión máxima soportada es %s.<br>Está utilizando este módulo sin garantía de correcto funcionamiento.</center>

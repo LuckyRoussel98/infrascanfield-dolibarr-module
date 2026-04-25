@@ -15,7 +15,7 @@ L'application mobile permet aux techniciens et utilisateurs de scanner des docum
 
 Informations module (issues du code et du changelog local) :
 
-- Éditeur : InfraS - Sylvain Legrand
+- Éditeur : InfraS - Lucky Rousse
 - Numéro module : `500150`
 - Licence : GPL v3+
 - Compatibilité Dolibarr : `20.0.0` à `24.x.x`

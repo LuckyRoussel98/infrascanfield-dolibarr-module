@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<changelog>
+	<Version Number="1.0.0" MonthVersion="2026-04">
+		<change type='add'>Initial scaffolding of the InfraSScanField module : module descriptor (n°500150), 6 permissions (Use / Scan / EquipPhoto / View / ParamMenu / paramBkpRest), 4 menus under Tools &gt; InfraS.</change>
+		<change type='add'>4 SQL tables created at activation : llx_infrasscanfield_device, llx_infrasscanfield_scan_log, llx_infrasscanfield_auth_token, llx_infrasscanfield_sync_op (with their .key.sql index files).</change>
+		<change type='add'>Default configuration constants seeded by data.sql : INFRASSCANFIELD_TOKEN_LIFETIME_DAYS (30), INFRASSCANFIELD_MAX_UPLOAD_SIZE_MB (20), INFRASSCANFIELD_LOG_RETENTION_DAYS (0 = unlimited), INFRASSCANFIELD_DEFAULT_SCAN_DPI (200), INFRASSCANFIELD_PDF_COMPRESSION (medium), INFRASSCANFIELD_LICENSE_KEY (empty), INFRASSCANFIELD_LICENSE_MAX_USERS (0).</change>
+		<change type='add'>Admin pages : setup (parameters), changelog (with InfraS support banner), about, license (Phase 1 stub - always returns valid).</change>
+		<change type='add'>Lifecycle init() / remove() with parameter backup &amp; restore (infrasscanfield_bkup_module / infrasscanfield_restore_module) ; tables preserved on deactivation for audit safety.</change>
+		<change type='add'>afterLogin hook in actions_infrasscanfield : warns the user when the running Dolibarr major version exceeds the maxVersion declared in changelog.xml.</change>
+		<change type='add'>Translations FR_FR / EN_US / ES_ES.</change>
+		<change type='add'>Branding InfraS : NeuropolRegular &amp; Puentebold fonts, dynamic CSS infrasscanfield.css.php, banner with logo / wiki / dolistore / support form / Dolibarr Preferred Partner badge.</change>
+		<change type='add'>Backport directories backport/v20/ and backport/v21/ prepared for compatibility shims if needed.</change>
+		<change type='add'>CLAUDE.md technical documentation in InfraS structured format.</change>
+		<change type='add'>docker/ directory with docker-compose for local Dolibarr v22.0.4 LTS testing.</change>
+	</Version>
+	<InfraS Downloaded="20260425"/>
+	<Dolibarr minVersion="20.0.0" maxVersion="24.x.x"/>
+	<PHP minVersion="7.4" maxVersion="8.4"/>
+</changelog>

@@ -9,7 +9,7 @@ Module Dolibarr custom complémentaire à l'application mobile **InfraSScanField
 | Nom technique | `infrasscanfield` |
 | Nom affiché | InfraSScanField |
 | Numéro module | `500150` |
-| Éditeur | InfraS - Sylvain Legrand |
+| Éditeur | InfraS - Lucky Rousse |
 | Licence | GPL v3+ |
 | Compatibilité Dolibarr | `20.0.0` à `24.x.x` |
 | Compatibilité PHP | `7.4` à `8.4` |
