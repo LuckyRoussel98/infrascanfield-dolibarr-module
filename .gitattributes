@@ -1,0 +1,30 @@
+# Force LF line endings on shell scripts and Linux config files so that
+# Windows checkouts (with autocrlf=true) don't break inside Docker containers.
+
+*.sh                 text eol=lf
+*.bash               text eol=lf
+Dockerfile           text eol=lf
+Dockerfile.*         text eol=lf
+docker-entrypoint.sh text eol=lf
+*.yml                text eol=lf
+*.yaml               text eol=lf
+
+# Source code : let Git decide (defaults to autocrlf for the OS)
+*.php                text
+*.sql                text
+*.lang               text
+*.xml                text
+*.css                text
+*.js                 text
+*.md                 text
+
+# Binary
+*.png                binary
+*.jpg                binary
+*.jpeg               binary
+*.gif                binary
+*.ico                binary
+*.ttf                binary
+*.otf                binary
+*.woff               binary
+*.woff2              binary
