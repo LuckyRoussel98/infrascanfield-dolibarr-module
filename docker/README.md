@@ -6,7 +6,9 @@ Pile Docker Compose pour tester localement **InfraSScanField** sur ta propre ins
 
 - **Docker Desktop** (Windows/macOS) ou **Docker Engine + Compose** (Linux)
 - ~2 Go RAM disponibles
-- Clone local de `dolinfras-2026` (déjà présent à `C:/Users/LuckyRanasolonirina/Documents/GitHub/dolinfras-2026/`)
+- Le dossier `dolinfras-2026/` doit être présent à la racine du workspace
+  (`infrasscanfield/dolinfras-2026/`) — c'est le clone local de la branche InfraS
+  basée sur Dolibarr LTS v22.0.4 avec tous les modules InfraS internes.
 
 > 🪟 **Sur Windows** : tu peux installer Docker Desktop depuis https://www.docker.com/products/docker-desktop/. Lance-le et attends qu'il soit "Running" avant les commandes ci-dessous.
 
@@ -15,7 +17,8 @@ Pile Docker Compose pour tester localement **InfraSScanField** sur ta propre ins
 ```bash
 cd infrascanfield-dolibarr-module/docker
 cp .env.example .env
-# Vérifie DOLINFRAS_HTDOCS_PATH dans .env (chemin absolu vers ton clone dolinfras-2026/htdocs)
+# Le DOLINFRAS_HTDOCS_PATH par défaut pointe sur ../../dolinfras-2026/htdocs
+# (le clone à la racine du workspace) ; ajuste-le si nécessaire.
 
 docker compose build       # Une fois (ou après modif Dockerfile) - ~5 min
 docker compose up -d       # Démarre les services en arrière-plan
@@ -58,13 +61,13 @@ Au premier démarrage, ta BDD est vide. Donc :
 ## Architecture des bind-mounts
 
 ```
-Sur ton PC                                       Dans le container
-─────────────────────                            ───────────────────────────────────────
-dolinfras-2026/htdocs/      ────  bind-mount ──→  /var/www/html/
-infrascanfield-dolibarr-module/  ─ bind-mount ──→  /var/www/html/custom/infrasscanfield/
+Workspace local                                       Dans le container
+infrasscanfield/
+├── dolinfras-2026/htdocs/         ── bind-mount ──→  /var/www/html/
+└── infrascanfield-dolibarr-module/── bind-mount ──→  /var/www/html/custom/infrasscanfield/
 
-dolibarr_documents (volume Docker)  ──────────→  /var/www/documents/
-db_data (volume Docker)             ──────────→  /var/lib/mysql/ (MariaDB)
+dolibarr_documents (volume Docker)               ──→  /var/www/documents/
+db_data (volume Docker)                          ──→  /var/lib/mysql/ (MariaDB)
 ```
 
 Toute modification PHP/CSS/lang/SQL est **immédiatement visible** dans Dolibarr (juste rafraîchir la page). Pas besoin de rebuild Docker.
@@ -116,7 +119,7 @@ docker compose down
 
 # Stop + reset complet (vide BDD + documents + conf.php régénéré au prochain up)
 docker compose down -v
-rm ../../GitHub/dolinfras-2026/htdocs/conf/conf.php   # depuis le dossier docker/
+rm ../../dolinfras-2026/htdocs/conf/conf.php   # depuis le dossier docker/
 
 # Rebuild après modif du Dockerfile
 docker compose build dolibarr
@@ -129,7 +132,7 @@ docker compose --profile tools up -d
 
 ## Versions
 
-- **Dolibarr** : ce que contient `dolinfras-2026/htdocs/` (actuellement v23.0.0-beta)
+- **Dolibarr** : ce que contient `dolinfras-2026/htdocs/` — actuellement **v22.0.4 LTS** (forké par InfraS, avec tous les modules custom)
 - **PHP** : 8.2 + extensions Dolibarr (gd, intl, mbstring, mysqli, soap, sodium, ldap, imap, zip, bcmath, etc.)
 - **MariaDB** : 10.11
 - **Apache** : 2.4 (mod_rewrite + AllowOverride All actifs)
