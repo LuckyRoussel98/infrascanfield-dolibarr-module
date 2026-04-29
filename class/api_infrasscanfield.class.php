@@ -258,14 +258,14 @@
 			// Interventions assigned today (and pending count overall)
 			$interventionsToday			= array();
 			$interventionsPendingCount	= 0;
-			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, '', $today_start, $today_end, 0, 10));
+			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, '', $today_start, $today_end, '', 0, 10));
 			if ($resql) {
 				while ($row = $this->db->fetch_object($resql)) {
 					$interventionsToday[]	= $this->_formatInterventionRow($row);
 				}
 				$this->db->free($resql);
 			}
-			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, '0', 0, 0, 0, 0, true));
+			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, '0', 0, 0, '', 0, 0, true));
 			if ($resql) {
 				$row						= $this->db->fetch_object($resql);
 				$interventionsPendingCount	= $row ? (int) $row->nb : 0;
@@ -274,7 +274,7 @@
 
 			// Recent invoices (last 30 days)
 			$invoicesRecent	= array();
-			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, 'customer', '', 0, 5));
+			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, 'customer', '', '', 0, 5));
 			if ($resql) {
 				while ($row = $this->db->fetch_object($resql)) {
 					$invoicesRecent[]	= $this->_formatInvoiceRow($row);
@@ -328,6 +328,7 @@
 		* @param	string	$status		Filter by intervention status ('' = all, '0' = draft, '1' = validated, '2' = invoiced, '3' = done)
 		* @param	string	$from		Start date filter (YYYY-MM-DD)
 		* @param	string	$to			End date filter (YYYY-MM-DD)
+		* @param	string	$q			Free-text search (matches ref, description, soc_name)
 		* @param	int		$page		Page index (0-based)
 		* @param	int		$limit		Page size (1..100, default 20)
 		* @return	array				{ items, total, page, limit }
@@ -337,7 +338,7 @@
 		*
 		* @url GET /interventions/assigned
 		**/
-		public function interventionsAssigned($status = '', $from = '', $to = '', $page = 0, $limit = 20)
+		public function interventionsAssigned($status = '', $from = '', $to = '', $q = '', $page = 0, $limit = 20)
 		{
 			$user	= $this->_authenticate();
 			$this->_requirePermission($user, 'InfraSScanFieldUse');
@@ -352,7 +353,7 @@
 			}
 
 			$items	= array();
-			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, $status, $fromTs, $toTs, $page * $limit, $limit));
+			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, $status, $fromTs, $toTs, $q, $page * $limit, $limit));
 			if (!$resql) {
 				throw new RestException(500, 'SQL error: '.$this->db->lasterror());
 			}
@@ -363,7 +364,7 @@
 
 			// Total count
 			$total	= 0;
-			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, $status, $fromTs, $toTs, 0, 0, true));
+			$resql	= $this->db->query($this->_sqlInterventionsAssigned((int) $user->id, $status, $fromTs, $toTs, $q, 0, 0, true));
 			if ($resql) {
 				$row	= $this->db->fetch_object($resql);
 				$total	= $row ? (int) $row->nb : 0;
@@ -386,6 +387,7 @@
 		*
 		* @param	string	$type		'customer' (default) — supplier invoices come in Phase 2
 		* @param	string	$status		'' = all, '0' = draft, '1' = validated, '2' = paid, '3' = abandoned
+		* @param	string	$q			Free-text search (matches ref, soc_name)
 		* @param	int		$page		Page index (0-based)
 		* @param	int		$limit		Page size (1..100, default 20)
 		* @return	array				{ items, total, page, limit }
@@ -396,7 +398,7 @@
 		*
 		* @url GET /invoices/accessible
 		**/
-		public function invoicesAccessible($type = 'customer', $status = '', $page = 0, $limit = 20)
+		public function invoicesAccessible($type = 'customer', $status = '', $q = '', $page = 0, $limit = 20)
 		{
 			$user	= $this->_authenticate();
 			$this->_requirePermission($user, 'InfraSScanFieldUse');
@@ -410,7 +412,7 @@
 			$limit	= max(1, min(100, (int) $limit));
 
 			$items	= array();
-			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, $type, $status, $page * $limit, $limit));
+			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, $type, $status, $q, $page * $limit, $limit));
 			if (!$resql) {
 				throw new RestException(500, 'SQL error: '.$this->db->lasterror());
 			}
@@ -420,7 +422,7 @@
 			$this->db->free($resql);
 
 			$total	= 0;
-			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, $type, $status, 0, 0, true));
+			$resql	= $this->db->query($this->_sqlInvoicesAccessible($user, $type, $status, $q, 0, 0, true));
 			if ($resql) {
 				$row	= $this->db->fetch_object($resql);
 				$total	= $row ? (int) $row->nb : 0;
@@ -433,6 +435,161 @@
 				'page'	=> $page,
 				'limit'	=> $limit,
 			);
+		}
+
+		/**
+		* List proposals (devis) accessible to the authenticated user.
+		* External users see only their thirdparty's proposals.
+		*
+		* @param	string	$status		'' = all, '0' = draft, '1' = validated, '2' = signed, '3' = not signed, '4' = billed
+		* @param	string	$q			Free-text search (ref, soc_name)
+		* @param	int		$page		Page index (0-based)
+		* @param	int		$limit		Page size
+		* @return	array				{ items, total, page, limit }
+		*
+		* @url GET /proposals/accessible
+		**/
+		public function proposalsAccessible($status = '', $q = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlProposalsAccessible($user, $status, $q, $page * $limit, $limit));
+			if (!$resql) throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= $this->_formatProposalRow($row);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlProposalsAccessible($user, $status, $q, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
+		}
+
+		/**
+		* List projects assigned to the authenticated user (via element_contact source=internal).
+		*
+		* @param	string	$status		'' = all, '0' = draft, '1' = open, '2' = closed
+		* @param	string	$q			Free-text search (ref, title, soc_name)
+		* @param	int		$page		Page index
+		* @param	int		$limit		Page size
+		* @return	array				{ items, total, page, limit }
+		*
+		* @url GET /projects/assigned
+		**/
+		public function projectsAssigned($status = '', $q = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlProjectsAssigned((int) $user->id, $status, $q, $page * $limit, $limit));
+			if (!$resql) throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= $this->_formatProjectRow($row);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlProjectsAssigned((int) $user->id, $status, $q, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
+		}
+
+		/**
+		* List contracts accessible to the authenticated user.
+		* External users see only their thirdparty's contracts.
+		*
+		* @param	string	$status		'' = all (Dolibarr stores per-line statuses ; see lines for detail)
+		* @param	string	$q			Free-text search (ref, soc_name)
+		* @param	int		$page		Page index
+		* @param	int		$limit		Page size
+		* @return	array				{ items, total, page, limit }
+		*
+		* @url GET /contracts/accessible
+		**/
+		public function contractsAccessible($status = '', $q = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlContractsAccessible($user, $status, $q, $page * $limit, $limit));
+			if (!$resql) throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= $this->_formatContractRow($row);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlContractsAccessible($user, $status, $q, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
+		}
+
+		/**
+		* Search third parties (clients/suppliers) by name, code, email or phone.
+		*
+		* @param	string	$q			Search query (min 2 chars)
+		* @param	string	$type		'' = all, 'customer', 'supplier'
+		* @param	int		$page		Page index
+		* @param	int		$limit		Page size
+		* @return	array				{ items, total, page, limit }
+		*
+		* @url GET /thirdparties/search
+		**/
+		public function thirdpartiesSearch($q = '', $type = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$q		= trim((string) $q);
+			if (dol_strlen($q) < 2) {
+				throw new RestException(400, 'Search query must be at least 2 characters');
+			}
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlThirdpartiesSearch($user, $q, $type, $page * $limit, $limit));
+			if (!$resql) throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= $this->_formatThirdpartyRow($row);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlThirdpartiesSearch($user, $q, $type, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
 		}
 
 		/**
@@ -714,7 +871,7 @@
 		* @param	bool	$countOnly	Return count(*) instead of full rows
 		* @return	string				SQL query
 		**/
-		private function _sqlInterventionsAssigned($user_id, $status, $fromTs, $toTs, $offset, $limit, $countOnly = false)
+		private function _sqlInterventionsAssigned($user_id, $status, $fromTs, $toTs, $q, $offset, $limit, $countOnly = false)
 		{
 			$select	= $countOnly
 				? 'SELECT COUNT(DISTINCT f.rowid) AS nb'
@@ -735,6 +892,10 @@
 			}
 			if ($toTs > 0) {
 				$sql	.= ' AND (f.date_valid <= "'.$this->db->idate($toTs).'" OR f.datec <= "'.$this->db->idate($toTs).'")';
+			}
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (f.ref LIKE "'.$qLike.'" OR f.description LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
 			}
 			if (!$countOnly) {
 				$sql	.= ' ORDER BY COALESCE(f.date_valid, f.datec) DESC';
@@ -777,7 +938,7 @@
 		* @param	bool	$countOnly	Return count(*) instead of rows
 		* @return	string				SQL query
 		**/
-		private function _sqlInvoicesAccessible($user, $type, $status, $offset, $limit, $countOnly = false)
+		private function _sqlInvoicesAccessible($user, $type, $status, $q, $offset, $limit, $countOnly = false)
 		{
 			$select	= $countOnly
 				? 'SELECT COUNT(DISTINCT f.rowid) AS nb'
@@ -795,6 +956,10 @@
 			if ($status !== '') {
 				$sql	.= ' AND f.fk_statut = '.((int) $status);
 			}
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (f.ref LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
+			}
 			if (!$countOnly) {
 				$sql	.= ' ORDER BY f.datef DESC, f.rowid DESC';
 				if ($limit > 0) {
@@ -802,6 +967,175 @@
 				}
 			}
 			return $sql;
+		}
+
+		/**
+		* Build SQL for /proposals/accessible.
+		**/
+		private function _sqlProposalsAccessible($user, $status, $q, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT p.rowid) AS nb'
+				: 'SELECT DISTINCT p.rowid, p.ref, p.fk_soc, p.datep, p.fin_validite, p.total_ttc, p.fk_statut, s.nom AS soc_name';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'propal p';
+			$sql	.= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe s ON s.rowid = p.fk_soc';
+			$sql	.= ' WHERE p.entity IN ('.getEntity('propal').')';
+			if (!empty($user->socid)) $sql	.= ' AND p.fk_soc = '.((int) $user->socid);
+			if ($status !== '') $sql	.= ' AND p.fk_statut = '.((int) $status);
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (p.ref LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
+			}
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY p.datep DESC, p.rowid DESC';
+				if ($limit > 0) $sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+			}
+			return $sql;
+		}
+
+		private function _formatProposalRow($row)
+		{
+			return array(
+				'id'			=> (int) $row->rowid,
+				'ref'			=> $row->ref,
+				'fk_soc'		=> (int) $row->fk_soc,
+				'soc_name'		=> isset($row->soc_name) ? $row->soc_name : '',
+				'date'			=> $row->datep,
+				'date_end'		=> isset($row->fin_validite) ? $row->fin_validite : null,
+				'total_ttc'		=> (float) $row->total_ttc,
+				'status'		=> (int) $row->fk_statut,
+			);
+		}
+
+		/**
+		* Build SQL for /projects/assigned. Internal-contact based, like fichinter.
+		**/
+		private function _sqlProjectsAssigned($user_id, $status, $q, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT p.rowid) AS nb'
+				: 'SELECT DISTINCT p.rowid, p.ref, p.title, p.fk_soc, p.dateo AS date_start, p.datee AS date_end, p.fk_statut, p.opp_amount, s.nom AS soc_name';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'projet p';
+			$sql	.= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe s ON s.rowid = p.fk_soc';
+			$sql	.= ' INNER JOIN '.MAIN_DB_PREFIX.'element_contact ec ON ec.element_id = p.rowid AND ec.fk_socpeople = '.((int) $user_id);
+			$sql	.= ' INNER JOIN '.MAIN_DB_PREFIX.'c_type_contact ctc ON ctc.rowid = ec.fk_c_type_contact AND ctc.element = "project" AND ctc.source = "internal"';
+			$sql	.= ' WHERE p.entity IN ('.getEntity('projet').')';
+			if ($status !== '') $sql	.= ' AND p.fk_statut = '.((int) $status);
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (p.ref LIKE "'.$qLike.'" OR p.title LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
+			}
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY p.dateo DESC, p.rowid DESC';
+				if ($limit > 0) $sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+			}
+			return $sql;
+		}
+
+		private function _formatProjectRow($row)
+		{
+			return array(
+				'id'			=> (int) $row->rowid,
+				'ref'			=> $row->ref,
+				'title'			=> isset($row->title) ? $row->title : '',
+				'fk_soc'		=> (int) $row->fk_soc,
+				'soc_name'		=> isset($row->soc_name) ? $row->soc_name : '',
+				'date_start'	=> isset($row->date_start) ? $row->date_start : null,
+				'date_end'		=> isset($row->date_end) ? $row->date_end : null,
+				'opp_amount'	=> isset($row->opp_amount) ? (float) $row->opp_amount : 0,
+				'status'		=> (int) $row->fk_statut,
+			);
+		}
+
+		/**
+		* Build SQL for /contracts/accessible.
+		**/
+		private function _sqlContractsAccessible($user, $status, $q, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT c.rowid) AS nb'
+				: 'SELECT DISTINCT c.rowid, c.ref, c.ref_customer, c.fk_soc, c.date_contrat, c.statut, s.nom AS soc_name';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'contrat c';
+			$sql	.= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe s ON s.rowid = c.fk_soc';
+			$sql	.= ' WHERE c.entity IN ('.getEntity('contrat').')';
+			if (!empty($user->socid)) $sql	.= ' AND c.fk_soc = '.((int) $user->socid);
+			if ($status !== '') $sql	.= ' AND c.statut = '.((int) $status);
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (c.ref LIKE "'.$qLike.'" OR c.ref_customer LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
+			}
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY c.date_contrat DESC, c.rowid DESC';
+				if ($limit > 0) $sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+			}
+			return $sql;
+		}
+
+		private function _formatContractRow($row)
+		{
+			return array(
+				'id'			=> (int) $row->rowid,
+				'ref'			=> $row->ref,
+				'ref_customer'	=> isset($row->ref_customer) ? $row->ref_customer : '',
+				'fk_soc'		=> (int) $row->fk_soc,
+				'soc_name'		=> isset($row->soc_name) ? $row->soc_name : '',
+				'date'			=> $row->date_contrat,
+				'status'		=> (int) $row->statut,
+			);
+		}
+
+		/**
+		* Build SQL for /thirdparties/search.
+		**/
+		private function _sqlThirdpartiesSearch($user, $q, $type, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT s.rowid) AS nb'
+				: 'SELECT DISTINCT s.rowid, s.nom AS name, s.code_client, s.code_fournisseur, s.client, s.fournisseur, s.email, s.phone, s.zip, s.town, c.code AS country_code';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'societe s';
+			$sql	.= ' LEFT JOIN '.MAIN_DB_PREFIX.'c_country c ON c.rowid = s.fk_pays';
+			$sql	.= ' WHERE s.entity IN ('.getEntity('societe').')';
+
+			// External user only sees their own thirdparty
+			if (!empty($user->socid)) {
+				$sql	.= ' AND s.rowid = '.((int) $user->socid);
+			}
+			if ($type === 'customer') $sql	.= ' AND s.client > 0';
+			elseif ($type === 'supplier') $sql	.= ' AND s.fournisseur > 0';
+
+			$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+			$sql	.= ' AND (s.nom LIKE "'.$qLike.'" OR s.code_client LIKE "'.$qLike.'" OR s.code_fournisseur LIKE "'.$qLike.'" OR s.email LIKE "'.$qLike.'" OR s.phone LIKE "'.$qLike.'")';
+
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY s.nom ASC';
+				if ($limit > 0) $sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+			}
+			return $sql;
+		}
+
+		private function _formatThirdpartyRow($row)
+		{
+			return array(
+				'id'			=> (int) $row->rowid,
+				'name'			=> isset($row->name) ? $row->name : '',
+				'code_client'	=> isset($row->code_client) ? $row->code_client : '',
+				'code_supplier'	=> isset($row->code_fournisseur) ? $row->code_fournisseur : '',
+				'is_customer'	=> isset($row->client) ? (int) $row->client : 0,
+				'is_supplier'	=> isset($row->fournisseur) ? (int) $row->fournisseur : 0,
+				'email'			=> isset($row->email) ? $row->email : '',
+				'phone'			=> isset($row->phone) ? $row->phone : '',
+				'zip'			=> isset($row->zip) ? $row->zip : '',
+				'town'			=> isset($row->town) ? $row->town : '',
+				'country_code'	=> isset($row->country_code) ? $row->country_code : '',
+			);
 		}
 
 		/**
