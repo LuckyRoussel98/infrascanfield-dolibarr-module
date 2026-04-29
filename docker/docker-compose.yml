@@ -1,23 +1,36 @@
-# InfraSScanField — Local test stack
+# InfraSScanField - Docker test stack
 #
 # Spins up :
-#   - Dolibarr v22.0.4 LTS on http://localhost:8080
-#   - MariaDB 10.11 on localhost:3306 (used by Dolibarr)
-#   - phpMyAdmin on http://localhost:8081 (optional ; profile "tools")
+#   - dolibarr (custom PHP 8.2 + Apache + Dolibarr extensions) serving the
+#     dolinfras-2026 Dolibarr fork (your own modified v23 with all InfraS modules)
+#   - mariadb 10.11 as the database
+#   - phpmyadmin (optional, --profile tools) for DB inspection
 #
-# The local module folder (../) is bind-mounted into /var/www/html/custom/infrasscanfield/
-# so any change you save is visible immediately in the running Dolibarr.
+# Bind mounts :
+#   - dolinfras-2026/htdocs/  -->  /var/www/html
+#       (= the Dolibarr root ; live edits in dolinfras-2026 visible immediately)
+#   - infrascanfield-module/  -->  /var/www/html/custom/infrasscanfield
+#       (= our module being developed ; live edits visible immediately)
 #
-# The dolinfras module (InfraS branding) is also bind-mounted from your local
-# clone of dolinfras-2026 if available — adjust DOLINFRAS_LOCAL_PATH in .env if needed.
+# Named volumes :
+#   - db_data            : MariaDB data
+#   - dolibarr_documents : /var/www/documents (uploads + audit log files persisted)
 #
 # Usage :
-#   cp .env.example .env
-#   docker compose up -d                             # base stack (Dolibarr + DB)
-#   docker compose --profile tools up -d             # adds phpMyAdmin
-#   docker compose logs -f dolibarr                  # follow logs
-#   docker compose down                              # stop (data preserved)
-#   docker compose down -v                           # stop and wipe DB + documents
+#   cp .env.example .env                     # one-time
+#   docker compose build                     # one-time (or after Dockerfile changes)
+#   docker compose up -d                     # start
+#   docker compose --profile tools up -d     # also start phpmyadmin
+#   docker compose down                      # stop, keep data
+#   docker compose down -v                   # stop, wipe DB + documents
+#   docker compose logs -f dolibarr          # follow logs
+#
+# First-time install :
+#   1. Open http://localhost:8080/install/
+#   2. Complete the Dolibarr install wizard (DB host = "db", user = "dolibarr",
+#      password = ".env DB_PASSWORD", DB name = "dolibarr").
+#   3. After install, the module InfraSScanField is visible under
+#      Configuration > Modules > Onglet "Dolibarr LTS by InfraS" (or "Modules InfraS").
 
 services:
   db:
@@ -40,35 +53,38 @@ services:
       retries: 10
 
   dolibarr:
-    image: dolibarr/dolibarr:${DOLIBARR_VERSION:-22.0.4}
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: infrasscanfield-dolibarr
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
+      # These flow into docker-entrypoint.sh for conf.php generation
       DOLI_DB_TYPE: mysqli
       DOLI_DB_HOST: db
       DOLI_DB_HOST_PORT: 3306
       DOLI_DB_NAME: ${DB_NAME:-dolibarr}
       DOLI_DB_USER: ${DB_USER:-dolibarr}
       DOLI_DB_PASSWORD: ${DB_PASSWORD:-dolibarrpw_dev}
-      DOLI_ADMIN_LOGIN: ${DOLI_ADMIN_LOGIN:-admin}
-      DOLI_ADMIN_PASSWORD: ${DOLI_ADMIN_PASSWORD:-admin}
-      DOLI_URL_ROOT: http://localhost:${DOLIBARR_PORT:-8080}
-      DOLI_INSTALL_AUTO: 1
-      # Module dev settings
+      DOLI_DB_PREFIX: llx_
+      DOLI_URL_ROOT: ${DOLI_URL_ROOT:-http://localhost:8080}
+      DOLI_AUTH: dolibarr
       DOLI_PROD: 0
-      PHP_INI_DATE_TIMEZONE: ${TZ:-Europe/Paris}
+      DOLI_INSTANCE_UNIQUE_ID: ${DOLI_INSTANCE_UNIQUE_ID:-infrasscanfield-dev}
+      DOLI_COOKIE_CRYPT_KEY: ${DOLI_COOKIE_CRYPT_KEY:-changeme-in-prod-1234567890abcdef}
     ports:
       - "${DOLIBARR_PORT:-8080}:80"
     volumes:
-      # Persist Dolibarr documents (uploads, generated PDFs, etc.)
+      # Your modified Dolibarr (dolinfras-2026) is the runtime ; live-mounted
+      - ${DOLINFRAS_HTDOCS_PATH}:/var/www/html
+      # Our module under development : live-mounted, overrides anything that may
+      # already exist at the same path inside dolinfras-2026
+      - ../:/var/www/html/custom/infrasscanfield
+      # Documents directory persisted in a named volume so it survives `down`
       - dolibarr_documents:/var/www/documents
-      # Bind-mount our InfraSScanField module — live development
-      - ../:/var/www/html/custom/infrasscanfield:rw
-      # Bind-mount the dolinfras module for InfraS branding (optional, comment out if not present locally)
-      - ${DOLINFRAS_LOCAL_PATH:-../../../GitHub/dolinfras-2026/htdocs/custom/dolinfras}:/var/www/html/custom/dolinfras:rw
 
   phpmyadmin:
     image: phpmyadmin:5
