@@ -28,8 +28,8 @@ if [[ ! -f "${CONF_FILE}" ]]; then
 \$dolibarr_main_db_user='${DOLI_DB_USER:-dolibarr}';
 \$dolibarr_main_db_pass='${DOLI_DB_PASSWORD:-dolibarrpw_dev}';
 \$dolibarr_main_db_type='${DOLI_DB_TYPE:-mysqli}';
-\$dolibarr_main_db_character_set='utf8';
-\$dolibarr_main_db_collation='utf8_unicode_ci';
+\$dolibarr_main_db_character_set='utf8mb4';
+\$dolibarr_main_db_collation='utf8mb4_unicode_ci';
 \$dolibarr_main_db_encrypted_pass='';
 
 \$dolibarr_main_authentication='${DOLI_AUTH:-dolibarr}';

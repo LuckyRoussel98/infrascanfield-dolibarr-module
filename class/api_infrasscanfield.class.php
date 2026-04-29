@@ -178,6 +178,63 @@
 		}
 
 		/**
+		* Refresh the X-IFS-Token : issue a new token for the same user/device, then revoke the old one.
+		* Call this from the mobile when the token is close to expiry (eg < 24h remaining).
+		*
+		* @return	array		{ token, expires_at }
+		* @throws	RestException	401 Missing / invalid / expired token
+		*
+		* @url POST /auth/refresh
+		**/
+		public function authRefresh()
+		{
+			$user	= $this->_authenticate();
+
+			$auth	= new InfraSScanFieldAuth($this->db);
+			$rawOld	= $this->_getXIfsToken();
+			// Re-fetch the old token row to get its device_uuid + rowid
+			if ($auth->fetchByRawToken($rawOld) <= 0) {
+				throw new RestException(401, 'Cannot fetch current token row');
+			}
+			$oldRowId	= $auth->rowid;
+			$device_uuid	= $auth->device_uuid;
+
+			$tokenInfo	= $auth->issueToken((int) $user->id, $device_uuid, 0);
+			if (!$tokenInfo) {
+				throw new RestException(500, 'Failed to issue refreshed token: '.$auth->error);
+			}
+
+			// Revoke the old token (best-effort ; fresh token already issued)
+			$auth->revoke($oldRowId, 'refresh');
+
+			return array(
+				'token'			=> $tokenInfo['raw_token'],
+				'expires_at'	=> dol_print_date($tokenInfo['expires_at'], 'dayhourrfc'),
+			);
+		}
+
+		/**
+		* Logout : revoke the current X-IFS-Token server-side. The mobile should
+		* drop the token from its local secure store right after calling this.
+		*
+		* @return	array		{ success }
+		* @throws	RestException	401 Missing / invalid token
+		*
+		* @url POST /auth/logout
+		**/
+		public function authLogout()
+		{
+			$this->_authenticate();
+
+			$auth	= new InfraSScanFieldAuth($this->db);
+			$rawOld	= $this->_getXIfsToken();
+			if ($auth->fetchByRawToken($rawOld) > 0) {
+				$auth->revoke($auth->rowid, 'logout');
+			}
+			return array('success' => true);
+		}
+
+		/**
 		* Dashboard aggregate (single round-trip for the mobile home screen).
 		*
 		* Returns counters and a small slice of recent objects to populate the dashboard
@@ -540,6 +597,24 @@
 		// ─── PRIVATE HELPERS ─────────────────────────────────────────────────
 
 		/**
+		* Throw a structured RestException whose body Restler will render as JSON :
+		*   { "error": "INVALID_MODULEPART", "message": "Human readable message", "code": 400 }
+		* The mobile client decodes this body to surface the message to the user.
+		*
+		* @param	int		$status		HTTP status code (4xx or 5xx)
+		* @param	string	$code		Stable machine code (e.g. "INVALID_MODULEPART")
+		* @param	string	$message	Human-readable French message
+		* @return	void
+		* @throws	RestException
+		**/
+		private function _restError($status, $code, $message)
+		{
+			// Restler's RestException constructor accepts a 3rd argument $details
+			// which is rendered as JSON in the response body alongside the standard error envelope.
+			throw new RestException($status, $message, array('error' => $code, 'message' => $message, 'code' => $status));
+		}
+
+		/**
 		* Read the X-IFS-Token from the HTTP headers (case-insensitive).
 		*
 		* @return	string	Token value or empty string if not present.
@@ -873,11 +948,30 @@
 		* will produce a signed URL.
 		*
 		* @param	string	$modulepart		Modulepart
-		* @param	string	$relativePath	Path returned by _relativeFilepath()
-		* @return	string
+		* @param	string	$relativePath	Path returned by _relativeFilepath() (eg "propale/(PROV1)/scan_xxx.jpg")
+		* @return	string					URL to documents.php with URL-encoded file param.
+		*									The mobile uses it after appending its X-IFS-Token (which a Phase 2
+		*									download proxy will accept). For now we return the same path the mobile
+		*									can re-construct itself ; this provides forward-compat.
 		**/
 		private function _buildDocumentUrl($modulepart, $relativePath)
 		{
-			return $relativePath;	// Phase 1 — placeholder. Phase 2/4 will add a download proxy.
+			// Strip the first path segment (= the disk dirname, eg "propale") since it's not
+			// what documents.php?file= expects. documents.php takes :
+			//   modulepart : the API-level value (eg "propal")
+			//   file       : the path relative to dir_output (eg "(PROV1)/scan_xxx.jpg")
+			$rel	= $relativePath;
+			$slashPos	= strpos($rel, '/');
+			if ($slashPos !== false) {
+				$rel	= substr($rel, $slashPos + 1);
+			}
+			// URL-encode the path segments (preserve "/" between them) so that parens, spaces,
+			// accents survive the round-trip through the documents.php URL.
+			$parts	= explode('/', $rel);
+			foreach ($parts as $k => $p) {
+				$parts[$k]	= rawurlencode($p);
+			}
+			$encoded	= implode('/', $parts);
+			return '/document.php?modulepart='.rawurlencode($modulepart).'&file='.$encoded;
 		}
 	}
