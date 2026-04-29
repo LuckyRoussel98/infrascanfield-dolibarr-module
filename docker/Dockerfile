@@ -7,7 +7,11 @@ FROM php:8.2-apache
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# System libs needed by the PHP extensions Dolibarr uses
+# System libs needed by the PHP extensions Dolibarr uses.
+# Note: IMAP is intentionally NOT installed - libc-client-dev was removed from
+# Debian Trixie (the base of php:8.2-apache). Dolibarr's email collector module
+# is the only consumer ; it's optional and we don't need it for InfraSScanField
+# testing. Add it back via PECL/PIE if a future iteration needs it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
 		libfreetype6-dev \
 		libjpeg62-turbo-dev \
@@ -23,8 +27,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 		libonig-dev \
 		libcurl4-openssl-dev \
 		libsodium-dev \
-		libc-client-dev \
-		libkrb5-dev \
 		libmagickwand-dev \
 		ghostscript \
 		unzip \
@@ -37,13 +39,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Configure GD with all common image formats
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp --with-xpm
 
-# IMAP : configure with Kerberos + SSL
-RUN docker-php-ext-configure imap --with-kerberos --with-imap-ssl
-
 # LDAP : enable
 RUN docker-php-ext-configure ldap --with-ldap
 
-# Build the PHP extensions Dolibarr expects
+# Build the PHP extensions Dolibarr expects (IMAP omitted, see note above)
 RUN docker-php-ext-install -j"$(nproc)" \
 		bcmath \
 		calendar \
@@ -51,7 +50,6 @@ RUN docker-php-ext-install -j"$(nproc)" \
 		exif \
 		gd \
 		gettext \
-		imap \
 		intl \
 		ldap \
 		mbstring \

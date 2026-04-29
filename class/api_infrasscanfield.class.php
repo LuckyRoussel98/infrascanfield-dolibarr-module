@@ -500,12 +500,13 @@
 			$mimeType	= function_exists('mime_content_type') ? @mime_content_type($finalPath) : '';
 
 			// Persist the audit row
+			$relativePath	= $this->_relativeFilepath($objectInfo['dir_output'], $ref, $finalFilename);
 			$scanLogData	= array(
 				'fk_user'			=> (int) $user->id,
 				'modulepart'		=> $modulepart,
 				'object_id'			=> $object_id,
 				'filename'			=> $finalFilename,
-				'filepath'			=> $this->_relativeFilepath($modulepart, $ref, $finalFilename),
+				'filepath'			=> $relativePath,
 				'filesize'			=> $size,
 				'mime_type'			=> $mimeType,
 				'scan_type'			=> $scan_type,
@@ -836,17 +837,31 @@
 		}
 
 		/**
-		* Compute a relative file path (modulepart-relative) for storage in scan_log.filepath.
-		* This is the path we'd serve via /api/index.php/documents/download (Dolibarr native).
+		* Compute a path relative to DOL_DATA_ROOT for storage in scan_log.filepath.
+		* The first segment is the actual disk dirname (eg "propale", "facture", "ficheinter")
+		* derived from the object's dir_output -- NOT the modulepart, which may differ for
+		* historical reasons (e.g. modulepart=propal but dir is "propale").
 		*
-		* @param	string	$modulepart		Modulepart
+		* This relative path can be re-combined with DOL_DATA_ROOT to get the absolute path,
+		* and is also the value fed to Dolibarr's documents.php?modulepart={modulepart}&file={ref}/{filename}
+		* (where the modulepart param uses the API-level value, not the disk dirname).
+		*
+		* @param	string	$dirOutput		Absolute output directory of the modulepart (eg "/var/www/documents/propale")
 		* @param	string	$ref			Sanitized object reference
 		* @param	string	$filename		Sanitized filename
-		* @return	string
+		* @return	string					Relative path (eg "propale/(PROV1)/scan_xxx.jpg")
 		**/
-		private function _relativeFilepath($modulepart, $ref, $filename)
+		private function _relativeFilepath($dirOutput, $ref, $filename)
 		{
-			return $modulepart.'/'.$ref.'/'.$filename;
+			$dataRoot	= defined('DOL_DATA_ROOT') ? rtrim(constant('DOL_DATA_ROOT'), '/') : '';
+			$dir		= rtrim((string) $dirOutput, '/');
+			if ($dataRoot !== '' && strpos($dir, $dataRoot.'/') === 0) {
+				$dir	= substr($dir, strlen($dataRoot) + 1);
+			} else {
+				// Fallback : take the basename only (single-level dir under DOL_DATA_ROOT)
+				$dir	= basename($dir);
+			}
+			return $dir.'/'.$ref.'/'.$filename;
 		}
 
 		/**
