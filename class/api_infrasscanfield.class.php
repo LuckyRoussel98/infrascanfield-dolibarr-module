@@ -251,6 +251,7 @@
 		public function dashboard()
 		{
 			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
 
 			$today_start	= dol_mktime(0, 0, 0, (int) date('m'), (int) date('d'), (int) date('Y'));
 			$today_end		= $today_start + 86400 - 1;
