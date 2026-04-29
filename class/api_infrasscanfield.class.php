@@ -751,6 +751,59 @@
 			);
 		}
 
+		/**
+		* Unified detail endpoint for any supported Dolibarr object.
+		* Returns header / lines / documents / scan_logs in one round-trip so the mobile
+		* detail screen can render every tab without chaining requests.
+		*
+		* @param	string	$modulepart		facture|propal|ficheinter|projet|contrat
+		* @param	int		$id				Object id
+		* @return	array					{ type, id, ref, header, lines, documents, scan_logs }
+		*
+		* @throws	RestException	400 / 401 / 403 / 404
+		*
+		* @url GET /object/{modulepart}/{id}
+		**/
+		public function objectDetail($modulepart, $id)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			if (!infrasscanfield_validate_modulepart($modulepart)) {
+				throw new RestException(400, 'Invalid modulepart');
+			}
+			$id	= (int) $id;
+			if ($id <= 0) throw new RestException(400, 'Invalid id');
+
+			// Reuse Phase 1 loader (read-only here)
+			$objectInfo	= $this->_loadTargetObject($modulepart, $id, $user, false);
+			$object		= $objectInfo['object'];
+			$ref		= $objectInfo['ref'];
+
+			// 1. Header — modulepart-specific shape, condensed for mobile
+			$header		= $this->_buildObjectHeader($modulepart, $object);
+
+			// 2. Lines — for billing-like modules (facture/propal/contrat) only
+			$lines		= $this->_buildObjectLines($modulepart, $object);
+
+			// 3. Documents on disk in the object's upload dir
+			$documents	= $this->_listObjectDocuments($modulepart, $objectInfo['upload_dir']);
+
+			// 4. Our scan_log entries for this object (audit trail)
+			$scanlog		= new InfraSScanFieldScanLog($this->db);
+			$scanLogs	= $scanlog->listForObject($modulepart, $id, 50);
+
+			return array(
+				'type'			=> $modulepart,
+				'id'			=> $id,
+				'ref'			=> $ref,
+				'header'		=> $header,
+				'lines'			=> $lines,
+				'documents'		=> $documents,
+				'scan_logs'		=> $scanLogs,
+			);
+		}
+
 		// ─── PRIVATE HELPERS ─────────────────────────────────────────────────
 
 		/**
@@ -1307,5 +1360,154 @@
 			}
 			$encoded	= implode('/', $parts);
 			return '/document.php?modulepart='.rawurlencode($modulepart).'&file='.$encoded;
+		}
+
+		/**
+		* Build a stable header payload for the detail endpoint, picking only the fields
+		* the mobile actually displays. Avoids the verbose Dolibarr object dump.
+		**/
+		private function _buildObjectHeader($modulepart, $object)
+		{
+			global $db;
+
+			$socName	= '';
+			if (!empty($object->fk_soc)) {
+				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+				$soc		= new Societe($db);
+				if ($soc->fetch((int) $object->fk_soc) > 0) {
+					$socName	= $soc->name;
+				}
+			}
+
+			$base	= array(
+				'id'			=> isset($object->id) ? (int) $object->id : 0,
+				'ref'			=> isset($object->ref) ? $object->ref : '',
+				'fk_soc'		=> isset($object->fk_soc) ? (int) $object->fk_soc : 0,
+				'soc_name'		=> $socName,
+				'note_public'	=> isset($object->note_public) ? $object->note_public : '',
+				'note_private'	=> isset($object->note_private) ? $object->note_private : '',
+				'status'		=> isset($object->statut) ? (int) $object->statut : 0,
+			);
+
+			switch ($modulepart) {
+				case 'facture':
+					return array_merge($base, array(
+						'date'			=> isset($object->date) ? $db->idate($object->date) : null,
+						'date_lim_reglement'	=> isset($object->date_lim_reglement) ? $db->idate($object->date_lim_reglement) : null,
+						'total_ht'		=> isset($object->total_ht) ? (float) $object->total_ht : 0,
+						'total_tva'		=> isset($object->total_tva) ? (float) $object->total_tva : 0,
+						'total_ttc'		=> isset($object->total_ttc) ? (float) $object->total_ttc : 0,
+						'paid'			=> isset($object->paye) ? (int) $object->paye : 0,
+					));
+				case 'propal':
+					return array_merge($base, array(
+						'date'			=> isset($object->date) ? $db->idate($object->date) : (isset($object->datep) ? $db->idate($object->datep) : null),
+						'fin_validite'	=> isset($object->fin_validite) ? $db->idate($object->fin_validite) : null,
+						'total_ht'		=> isset($object->total_ht) ? (float) $object->total_ht : 0,
+						'total_tva'		=> isset($object->total_tva) ? (float) $object->total_tva : 0,
+						'total_ttc'		=> isset($object->total_ttc) ? (float) $object->total_ttc : 0,
+					));
+				case 'ficheinter':
+					return array_merge($base, array(
+						'date_creation'	=> isset($object->datec) ? $db->idate($object->datec) : null,
+						'date_valid'	=> isset($object->date_valid) ? $db->idate($object->date_valid) : null,
+						'duration'		=> isset($object->duree) ? (int) $object->duree : 0,
+						'description'	=> isset($object->description) ? dol_string_nohtmltag($object->description, 0) : '',
+					));
+				case 'projet':
+					return array_merge($base, array(
+						'title'			=> isset($object->title) ? $object->title : '',
+						'date_start'	=> isset($object->date_start) ? $db->idate($object->date_start) : (isset($object->dateo) ? $db->idate($object->dateo) : null),
+						'date_end'		=> isset($object->date_end) ? $db->idate($object->date_end) : (isset($object->datee) ? $db->idate($object->datee) : null),
+						'opp_amount'	=> isset($object->opp_amount) ? (float) $object->opp_amount : 0,
+						'opp_status'	=> isset($object->opp_status) ? (int) $object->opp_status : 0,
+						'description'	=> isset($object->description) ? dol_string_nohtmltag($object->description, 0) : '',
+					));
+				case 'contrat':
+					return array_merge($base, array(
+						'ref_customer'	=> isset($object->ref_customer) ? $object->ref_customer : '',
+						'date'			=> isset($object->date_contrat) ? $db->idate($object->date_contrat) : null,
+					));
+				default:
+					return $base;
+			}
+		}
+
+		/**
+		* Format the object's lines into a flat array suitable for mobile display.
+		* Returns an empty array for modules that don't have business lines (eg ficheinter,
+		* projet — though projet has tasks via a different relation, deferred Phase 2).
+		**/
+		private function _buildObjectLines($modulepart, $object)
+		{
+			global $db;
+
+			if (!in_array($modulepart, array('facture', 'propal', 'contrat'), true)) {
+				return array();
+			}
+
+			// Make sure lines are loaded (Dolibarr objects often need fetch_lines() explicitly)
+			if (method_exists($object, 'fetch_lines') && empty($object->lines)) {
+				$object->fetch_lines();
+			}
+			if (empty($object->lines)) return array();
+
+			$out	= array();
+			foreach ($object->lines as $line) {
+				$out[]	= array(
+					'id'			=> isset($line->id) ? (int) $line->id : (isset($line->rowid) ? (int) $line->rowid : 0),
+					'fk_product'	=> isset($line->fk_product) ? (int) $line->fk_product : 0,
+					'product_ref'	=> isset($line->product_ref) ? $line->product_ref : (isset($line->ref) ? $line->ref : ''),
+					'product_label'	=> isset($line->product_label) ? $line->product_label : (isset($line->label) ? $line->label : ''),
+					'description'	=> isset($line->desc) ? dol_string_nohtmltag($line->desc, 0) : (isset($line->description) ? dol_string_nohtmltag($line->description, 0) : ''),
+					'qty'			=> isset($line->qty) ? (float) $line->qty : 0,
+					'subprice'		=> isset($line->subprice) ? (float) $line->subprice : 0,
+					'tva_tx'		=> isset($line->tva_tx) ? (float) $line->tva_tx : 0,
+					'remise_percent'	=> isset($line->remise_percent) ? (float) $line->remise_percent : 0,
+					'total_ht'		=> isset($line->total_ht) ? (float) $line->total_ht : 0,
+					'total_tva'		=> isset($line->total_tva) ? (float) $line->total_tva : 0,
+					'total_ttc'		=> isset($line->total_ttc) ? (float) $line->total_ttc : 0,
+				);
+			}
+			return $out;
+		}
+
+		/**
+		* List documents already attached on disk in the object's upload directory.
+		* Uses Dolibarr's `dol_dir_list` so it picks every file regardless of how it was uploaded
+		* (mobile, web UI, generated PDFs, etc.).
+		**/
+		private function _listObjectDocuments($modulepart, $uploadDir)
+		{
+			require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+			$out	= array();
+			if (empty($uploadDir) || !is_dir($uploadDir)) return $out;
+
+			// $mode=1 to load filesize on each entry (default $mode=0 leaves size=0)
+			$files	= dol_dir_list($uploadDir, 'files', 0, '', '', 'date', SORT_DESC, 1);
+			if (!is_array($files)) return $out;
+
+			$dataRoot	= defined('DOL_DATA_ROOT') ? rtrim(constant('DOL_DATA_ROOT'), '/') : '';
+			foreach ($files as $f) {
+				$abs		= isset($f['fullname']) ? $f['fullname'] : (isset($f['name']) ? rtrim($uploadDir, '/').'/'.$f['name'] : '');
+				$relative	= $abs;
+				if ($dataRoot !== '' && strpos($abs, $dataRoot.'/') === 0) {
+					$relative	= substr($abs, strlen($dataRoot) + 1);
+				}
+				$size	= isset($f['size']) ? (int) $f['size'] : 0;
+				if ($size === 0 && file_exists($abs)) {
+					$size	= (int) @filesize($abs);
+				}
+				$out[]	= array(
+					'name'			=> isset($f['name']) ? $f['name'] : basename($abs),
+					'size'			=> $size,
+					'modified'		=> isset($f['date']) ? dol_print_date($f['date'], 'standard') : '',
+					'mime'			=> function_exists('mime_content_type') && file_exists($abs) ? @mime_content_type($abs) : '',
+					'file_path'		=> $relative,
+					'file_url'		=> $this->_buildDocumentUrl($modulepart, $relative),
+				);
+			}
+			return $out;
 		}
 	}
