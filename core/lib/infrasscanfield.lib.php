@@ -36,7 +36,7 @@
 	* Add new values here when phase 2 widens the scope (commande, expedition, etc.).
 	**/
 	if (!defined('INFRASSCANFIELD_ALLOWED_MODULEPARTS')) {
-		define('INFRASSCANFIELD_ALLOWED_MODULEPARTS', 'facture,propal,ficheinter,projet,contrat');
+		define('INFRASSCANFIELD_ALLOWED_MODULEPARTS', 'facture,propal,ficheinter,projet,contrat,commande,expensereport');
 	}
 
 	/**

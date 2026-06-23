@@ -13,7 +13,12 @@
 		<change type='add'>CLAUDE.md technical documentation in InfraS structured format.</change>
 		<change type='add'>docker/ directory with docker-compose for local Dolibarr v22.0.4 LTS testing.</change>
 	</Version>
-	<InfraS Downloaded="20260425"/>
+	<Version Number="1.1.0" MonthVersion="2026-05">
+		<change type='add'>Endpoint GET /commandes/accessible : liste paginée des commandes clients accessibles à l'utilisateur authentifié (filtre external user → fk_soc, filtres status / q / page / limit).</change>
+		<change type='add'>Endpoint GET /expensereports/accessible : liste paginée des notes de frais (par défaut celles du user, ou toutes si la permission expensereport-&gt;readall est accordée).</change>
+		<change type='add'>Extension de INFRASSCANFIELD_ALLOWED_MODULEPARTS pour inclure commande et expensereport — permet désormais l'upload PJ sur ces 2 types d'objets via POST /documents/upload, en plus de facture/propal/ficheinter/projet/contrat.</change>
+	</Version>
+	<InfraS Downloaded="20260522"/>
 	<Dolibarr minVersion="20.0.0" maxVersion="24.x.x"/>
 	<PHP minVersion="7.4" maxVersion="8.4"/>
 </changelog>

@@ -594,6 +594,107 @@
 		}
 
 		/**
+		* List customer orders accessible to the authenticated user.
+		* External users (linked to a thirdparty via user.socid) only see their own
+		* thirdparty's orders. Internal users see all orders in scope.
+		*
+		* @param	string	$status		'' = all, '0' = draft, '1' = validated, '2' = shipped, '3' = closed
+		* @param	string	$q			Free-text search (matches ref, soc_name)
+		* @param	int		$page		Page index (0-based)
+		* @param	int		$limit		Page size (1..100, default 20)
+		* @return	array				{ items, total, page, limit }
+		*
+		* @throws	RestException	401 Missing or invalid X-IFS-Token
+		* @throws	RestException	403 User has no InfraSScanFieldUse permission
+		*
+		* @url GET /commandes/accessible
+		**/
+		public function commandesAccessible($status = '', $q = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlCommandesAccessible($user, $status, $q, $page * $limit, $limit));
+			if (!$resql) {
+				throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			}
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= array(
+					'id'		=> (int) $row->rowid,
+					'ref'		=> $row->ref,
+					'fk_soc'	=> (int) $row->fk_soc,
+					'soc_name'	=> $row->soc_name,
+					'date'		=> $row->date_commande,
+					'total_ttc'	=> (float) $row->total_ttc,
+					'status'	=> (int) $row->fk_statut,
+				);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlCommandesAccessible($user, $status, $q, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
+		}
+
+		/**
+		* List expense reports accessible to the authenticated user.
+		* By default returns the user's own reports (any status). Admins or users
+		* with `expensereport->readall` see everyone's reports.
+		*
+		* @param	string	$status		'' = all, '0' = draft, '2' = validated, '5' = approved, '6' = paid, '99' = refused
+		* @param	string	$q			Free-text search (matches ref)
+		* @param	int		$page		Page index
+		* @param	int		$limit		Page size
+		* @return	array				{ items, total, page, limit }
+		*
+		* @url GET /expensereports/accessible
+		**/
+		public function expenseReportsAccessible($status = '', $q = '', $page = 0, $limit = 20)
+		{
+			$user	= $this->_authenticate();
+			$this->_requirePermission($user, 'InfraSScanFieldUse');
+
+			$page	= max(0, (int) $page);
+			$limit	= max(1, min(100, (int) $limit));
+
+			$items	= array();
+			$resql	= $this->db->query($this->_sqlExpenseReportsAccessible($user, $status, $q, $page * $limit, $limit));
+			if (!$resql) {
+				throw new RestException(500, 'SQL error: '.$this->db->lasterror());
+			}
+			while ($row = $this->db->fetch_object($resql)) {
+				$items[]	= array(
+					'id'		=> (int) $row->rowid,
+					'ref'		=> $row->ref,
+					'fk_user'	=> (int) $row->fk_user_author,
+					'date'		=> $row->date_debut,
+					'date_end'	=> $row->date_fin,
+					'total_ttc'	=> (float) $row->total_ttc,
+					'status'	=> (int) $row->fk_statut,
+				);
+			}
+			$this->db->free($resql);
+
+			$total	= 0;
+			$resql	= $this->db->query($this->_sqlExpenseReportsAccessible($user, $status, $q, 0, 0, true));
+			if ($resql) {
+				$row	= $this->db->fetch_object($resql);
+				$total	= $row ? (int) $row->nb : 0;
+				$this->db->free($resql);
+			}
+			return array('items' => $items, 'total' => $total, 'page' => $page, 'limit' => $limit);
+		}
+
+		/**
 		* Upload a scanned document and attach it to a Dolibarr object.
 		*
 		* The mobile sends the file as a base64 string in the JSON body. The server :
@@ -604,8 +705,8 @@
 		*   - writes the file (file_put_contents on decoded binary)
 		*   - inserts an audit row in llx_infrasscanfield_scan_log
 		*
-		* @param	string	$modulepart			One of facture|propal|ficheinter|projet|contrat
-		* @param	int		$object_id			Dolibarr object id
+		* @param	string	$modulepart			One of facture|propal|ficheinter|projet|contrat|commande|expensereport
+		* @param	int		$object_id			Dolibarr object id (0 allowed for expensereport to auto-create/attach to a daily draft)
 		* @param	string	$filename			Suggested filename (will be sanitized + extension whitelisted)
 		* @param	string	$filedata			File content, base64 encoded
 		* @param	string	$scan_type			'document' (default) or 'equipment_photo'
@@ -1142,6 +1243,73 @@
 				'date'			=> $row->date_contrat,
 				'status'		=> (int) $row->statut,
 			);
+		}
+
+		/**
+		* Build SQL for /commandes/accessible.
+		**/
+		private function _sqlCommandesAccessible($user, $status, $q, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT c.rowid) AS nb'
+				: 'SELECT DISTINCT c.rowid, c.ref, c.fk_soc, c.date_commande, c.total_ttc, c.fk_statut, s.nom AS soc_name';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'commande c';
+			$sql	.= ' LEFT JOIN '.MAIN_DB_PREFIX.'societe s ON s.rowid = c.fk_soc';
+			$sql	.= ' WHERE c.entity IN ('.getEntity('commande').')';
+			if (!empty($user->socid)) {
+				$sql	.= ' AND c.fk_soc = '.((int) $user->socid);
+			}
+			if ($status !== '') {
+				$sql	.= ' AND c.fk_statut = '.((int) $status);
+			}
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND (c.ref LIKE "'.$qLike.'" OR s.nom LIKE "'.$qLike.'")';
+			}
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY c.date_commande DESC, c.rowid DESC';
+				if ($limit > 0) {
+					$sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+				}
+			}
+			return $sql;
+		}
+
+		/**
+		* Build SQL for /expensereports/accessible.
+		* Internal user (no socid) sees own reports by default ; users with
+		* expensereport->readall see everyone.
+		**/
+		private function _sqlExpenseReportsAccessible($user, $status, $q, $offset, $limit, $countOnly = false)
+		{
+			$select	= $countOnly
+				? 'SELECT COUNT(DISTINCT e.rowid) AS nb'
+				: 'SELECT DISTINCT e.rowid, e.ref, e.fk_user_author, e.date_debut, e.date_fin, e.total_ttc, e.fk_statut';
+
+			$sql	= $select;
+			$sql	.= ' FROM '.MAIN_DB_PREFIX.'expensereport e';
+			$sql	.= ' WHERE e.entity IN ('.getEntity('expensereport').')';
+
+			$canReadAll	= !empty($user->hasRight('expensereport', 'readall'));
+			if (!$canReadAll) {
+				$sql	.= ' AND e.fk_user_author = '.((int) $user->id);
+			}
+			if ($status !== '') {
+				$sql	.= ' AND e.fk_statut = '.((int) $status);
+			}
+			if (!empty($q)) {
+				$qLike	= '%'.$this->db->escapeforlike(trim((string) $q)).'%';
+				$sql	.= ' AND e.ref LIKE "'.$qLike.'"';
+			}
+			if (!$countOnly) {
+				$sql	.= ' ORDER BY e.date_debut DESC, e.rowid DESC';
+				if ($limit > 0) {
+					$sql	.= ' LIMIT '.((int) $offset).', '.((int) $limit);
+				}
+			}
+			return $sql;
 		}
 
 		/**
